@@ -7,8 +7,8 @@ interface LoginScreenProps {
 }
 
 export default function LoginScreen({ onLogin }: LoginScreenProps) {
-  const [email, setEmail] = useState("*******");
-  const [password, setPassword] = useState("*******");
+  const [email, setEmail] = useState(process.env.NODE_ENV === "production" ? "" : "*******");
+  const [password, setPassword] = useState(process.env.NODE_ENV === "production" ? "" : "*******");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
