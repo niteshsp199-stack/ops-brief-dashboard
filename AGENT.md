@@ -10,5 +10,6 @@ This dashboard was created with Codex assistance from the project requirements a
 - Added a region filter, regional cost share and prior-period comparison, and a positive successful-requests KPI.
 - Added an all-service outcome chart with separate axes for successful requests and errors, a prior-period error badge, and updated the sign-in action label.
 - Made the briefing panel sticky on desktop and configured an OpenNext Cloudflare Workers deployment path.
+- Compared the dashboard with the supplied FinOps HTML reference and added request cadence, latency/error deep-dive, spend/unit-cost, regional reliability charts, and a service performance table while retaining the original daily brief and filters.
 
 All application code is generated for this take-home assignment. The repository contains no employer source code or credentials.

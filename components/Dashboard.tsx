@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import AlertBanner from "@/components/AlertBanner";
 import ErrorTrendChart from "@/components/ErrorTrendChart";
 import KpiCard from "@/components/KpiCard";
+import OperationsAnalytics from "@/components/OperationsAnalytics";
 import ServiceOutcomeChart from "@/components/ServiceOutcomeChart";
 import { aggregateByDayAndService, compareRegionalSpend, findSmartAlerts } from "@/lib/dashboardMetrics";
 import type { SmartAlert, UsageRecord } from "@/lib/types";
@@ -339,6 +340,15 @@ export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string
             data={serviceOutcomeData}
             periodLabel={periodLabel}
             regionLabel={selectedRegion === "all" ? "all regions" : selectedRegion}
+          />
+          <OperationsAnalytics
+            records={records}
+            startDate={currentStart}
+            endDate={latestDate ?? ""}
+            rangeLabel={periodLabel}
+            selectedService={selectedService}
+            selectedRegion={selectedRegion}
+            onSelectService={setSelectedService}
           />
           <p className="mt-3 px-1 text-[10px] leading-5 text-[#929c98]">Source: local service usage data · Alerts trigger on a greater than 200% change day over day or across a sustained 10-day trend.</p>
         </div>

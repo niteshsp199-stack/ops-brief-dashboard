@@ -28,6 +28,7 @@ The fixture includes repeated date/service rows, mixed service-name casing, null
 - The 30-day cost covers the latest available date and the 29 preceding calendar days.
 - Selecting a service or region filters the chart, period totals, comparisons, and briefing insights. The daily offender, error, and successful-request KPIs continue to use the latest day.
 - The service-outcome chart compares successful requests and errors for every service on separate, clearly labeled axes. It follows the selected region and time range, while retaining the all-service breakdown.
+- The analytics section adds daily request mix and weekday/weekend cadence, a selectable p95/error-rate deep dive, spend versus cost per 10,000 requests, regional spend and reliability, and a service-level reliability/unit-cost table. These views follow the selected time, service, and region filters.
 - The briefing compares regional spend over the selected period against the previous equal-length period and shows each region's share of selected spend.
 - On wide screens, the briefing panel stays sticky while the chart area scrolls.
 - Smart alerts look for an error-rate or p95-latency rise greater than 200% from the previous available day, plus a 10-day comparison to catch sustained degradation that does not spike on one day. A rise above 200% means the new value is more than three times the comparison value. A zero-to-positive day-over-day transition is treated as a spike. The fixture's search latency climbs steadily, so the 10-day comparison is needed to flag its October 20–30 degradation.
