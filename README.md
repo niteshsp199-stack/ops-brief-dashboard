@@ -16,7 +16,7 @@ For production, configure `DASHBOARD_ADMIN_EMAIL`, `DASHBOARD_ADMIN_PASSWORD`, a
 
 ## Sign-in and operations review
 
-Admin sign-in uses an HTTP-only, same-site, signed session cookie with an eight-hour lifetime. The usage API checks the session before returning data; the dashboard has a logout action. The default view shows the latest-day offender and error count, plus spend and trend context for the selected period. Use the 1, 2, or 3 week range controls to compare errors and cost with the previous equal-length period. The briefing tabs group urgent spikes, useful service and spend signals, and a short suggested next step.
+Admin sign-in uses an HTTP-only, same-site, signed session cookie with an eight-hour lifetime. The usage API checks the session before returning data; the dashboard has a logout action. The default view shows the latest-day offender and error count, plus spend and trend context for the selected period. Use the 1, 2, or 3 week range controls to compare errors and cost with the previous equal-length period. The briefing is organized around reliability fixes, pipeline hygiene, FinOps decisions, and team alerting practices.
 
 ## Data cleanup
 
@@ -29,6 +29,7 @@ The fixture includes repeated date/service rows, mixed service-name casing, null
 - Selecting a service or region filters the chart, period totals, comparisons, and briefing insights. The daily offender, error, and successful-request KPIs continue to use the latest day.
 - The service-outcome chart compares successful requests and errors for every service on separate, clearly labeled axes. It follows the selected region and time range, while retaining the all-service breakdown.
 - The analytics section adds daily request mix and weekday/weekend cadence, a selectable p95/error-rate deep dive, spend versus cost per 10,000 requests, regional spend and reliability, and a service-level reliability/unit-cost table. These views follow the selected time, service, and region filters.
+- The data hygiene explorer compares the authenticated raw source (`/api/usage?view=raw`) with cleaned API output. It highlights exact duplicates, case-normalized key collisions, null p95 values, and negative costs. Raw data is visible only to a signed-in admin and is kept out of dashboard metrics.
 - The briefing compares regional spend over the selected period against the previous equal-length period and shows each region's share of selected spend.
 - On wide screens, the briefing panel stays sticky while the chart area scrolls.
 - Smart alerts look for an error-rate or p95-latency rise greater than 200% from the previous available day, plus a 10-day comparison to catch sustained degradation that does not spike on one day. A rise above 200% means the new value is more than three times the comparison value. A zero-to-positive day-over-day transition is treated as a spike. The fixture's search latency climbs steadily, so the 10-day comparison is needed to flag its October 20–30 degradation.

@@ -13,6 +13,12 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    if (request.nextUrl.searchParams.get("view") === "raw") {
+      return NextResponse.json(rawUsageData, {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+
     const cleaned = cleanData(rawUsageData as unknown);
     return NextResponse.json(cleaned, {
       headers: { "Cache-Control": "no-store" },

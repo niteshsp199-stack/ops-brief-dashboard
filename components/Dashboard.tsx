@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import AlertBanner from "@/components/AlertBanner";
+import DataQualityExplorer from "@/components/DataQualityExplorer";
 import ErrorTrendChart from "@/components/ErrorTrendChart";
 import KpiCard from "@/components/KpiCard";
 import OperationsAnalytics from "@/components/OperationsAnalytics";
 import ServiceOutcomeChart from "@/components/ServiceOutcomeChart";
+import { inspectRawUsage, type RawUsageRecord } from "@/lib/dataQuality";
 import { aggregateByDayAndService, compareRegionalSpend, findSmartAlerts } from "@/lib/dashboardMetrics";
 import type { SmartAlert, UsageRecord } from "@/lib/types";
 
@@ -18,7 +20,7 @@ const ranges = [
   { days: 30, label: "30 days" },
 ] as const;
 
-type BriefTab = "attention" | "worth" | "summary";
+type BriefTab = "reliability" | "pipeline" | "finops" | "team";
 type ChartPoint = { date: string; errors: number; previousErrors?: number };
 
 function shiftDate(date: string, amount: number): string {
@@ -73,10 +75,14 @@ function InsightRow({
 
 export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string; onLogout: () => void }) {
   const [records, setRecords] = useState<UsageRecord[]>([]);
+  const [rawRecords, setRawRecords] = useState<RawUsageRecord[] | null>(null);
+  const [rawLoading, setRawLoading] = useState(true);
+  const [rawError, setRawError] = useState("");
   const [selectedService, setSelectedService] = useState("all");
   const [selectedRegion, setSelectedRegion] = useState("all");
   const [rangeDays, setRangeDays] = useState<number>(7);
-  const [activeTab, setActiveTab] = useState<BriefTab>("attention");
+  const [activeTab, setActiveTab] = useState<BriefTab>("reliability");
+  const [dataReviewExpanded, setDataReviewExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
@@ -97,6 +103,22 @@ export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/usage?view=raw")
+      .then(async (response) => {
+        if (response.status === 401) throw new Error("Your session has expired. Please sign in again.");
+        if (!response.ok) throw new Error("Raw source rows could not be loaded.");
+        return response.json() as Promise<RawUsageRecord[]>;
+      })
+      .then((data) => { if (active) setRawRecords(data); })
+      .catch((cause: unknown) => {
+        if (active) setRawError(cause instanceof Error ? cause.message : "Raw source rows could not be loaded.");
+      })
+      .finally(() => { if (active) setRawLoading(false); });
+    return () => { active = false; };
+  }, []);
+
   async function handleLogout() {
     setLoggingOut(true);
     try {
@@ -105,6 +127,11 @@ export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string
       setLoggingOut(false);
       onLogout();
     }
+  }
+
+  function openDataReview() {
+    setDataReviewExpanded(true);
+    window.setTimeout(() => document.getElementById("data-quality-explorer")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   }
 
   const services = useMemo(() => [...new Set(records.map((row) => row.service))].sort(), [records]);
@@ -185,11 +212,12 @@ export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string
   }, [daily, selectedService, currentStart, latestDate]);
 
   const serviceRankings = useMemo(() => {
-    const byService = new Map<string, { errors: number; cost: number }>();
+    const byService = new Map<string, { errors: number; cost: number; requests: number }>();
     for (const row of currentRows) {
-      const total = byService.get(row.service) ?? { errors: 0, cost: 0 };
+      const total = byService.get(row.service) ?? { errors: 0, cost: 0, requests: 0 };
       total.errors += row.errors;
       total.cost += row.cost_usd;
+      total.requests += row.requests;
       byService.set(row.service, total);
     }
     return [...byService.entries()].map(([service, totals]) => ({ service, ...totals }));
@@ -197,8 +225,12 @@ export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string
 
   const topErrorService = [...serviceRankings].sort((a, b) => b.errors - a.errors)[0];
   const topCostService = [...serviceRankings].sort((a, b) => b.cost - a.cost)[0];
+  const topUnitCostService = [...serviceRankings].sort((a, b) => (b.cost / Math.max(b.requests, 1)) - (a.cost / Math.max(a.requests, 1)))[0];
   const topRegionSpend = regionSpendComparison[0];
   const newestAlert = activeAlerts[0];
+  const qualityInspection = useMemo(() => rawRecords ? inspectRawUsage(rawRecords, records.length) : null, [rawRecords, records.length]);
+  const qualitySummary = qualityInspection?.summary ?? null;
+  const caseCollision = qualityInspection?.rows.find((row) => row.issues.some((issue) => issue.includes("collision")));
   const decisionText = newestAlert
     ? `Start with ${newestAlert.service}: its ${newestAlert.metric} has moved ${Math.round(newestAlert.percentIncrease)}% versus ${newestAlert.comparisonDate}. Check the latest deploy and upstream dependencies.`
     : hasPreviousComparison && currentErrors > previousErrors
@@ -350,6 +382,14 @@ export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string
             selectedRegion={selectedRegion}
             onSelectService={setSelectedService}
           />
+          <DataQualityExplorer
+            rawRecords={rawRecords}
+            cleanedRecords={records}
+            rawLoading={rawLoading}
+            rawError={rawError}
+            expanded={dataReviewExpanded}
+            onExpandedChange={setDataReviewExpanded}
+          />
           <p className="mt-3 px-1 text-[10px] leading-5 text-[#929c98]">Source: local service usage data · Alerts trigger on a greater than 200% change day over day or across a sustained 10-day trend.</p>
         </div>
 
@@ -362,17 +402,19 @@ export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string
               </div>
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#f1f5f2] text-sm text-[#54806a]">✳</span>
             </div>
-            <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-[#f4f7f4] p-1" role="tablist" aria-label="Briefing sections">
+            <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-[#f4f7f4] p-1" role="tablist" aria-label="Decision review areas">
               {([
-                ["attention", "Attention", activeAlerts.length],
-                ["worth", "Worth a look", null],
-                ["summary", "Summary", null],
+                ["reliability", "Reliability", activeAlerts.length],
+                ["pipeline", "Data hygiene", qualitySummary?.droppedRows ?? null],
+                ["finops", "FinOps", null],
+                ["team", "Team response", null],
               ] as const).map(([tab, label, count]) => (
                 <button
                   key={tab}
                   type="button"
                   role="tab"
                   aria-selected={activeTab === tab}
+                  title={tab === "reliability" ? "Reliability & Performance Fixes" : tab === "pipeline" ? "Telemetry & FinOps Data Pipeline Hygiene" : tab === "finops" ? "Cost Efficiency & Capacity Scaling (FinOps)" : "Organizational & Alerting Practices"}
                   onClick={() => setActiveTab(tab)}
                   className={`flex min-h-9 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-semibold transition ${activeTab === tab ? "bg-white text-[#235b43] shadow-sm" : "text-[#83908a] hover:text-[#405149]"}`}
                 >
@@ -383,84 +425,63 @@ export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string
           </div>
 
           <div className="max-h-[610px] min-h-[360px] overflow-y-auto px-5 pb-5 pt-1 lg:min-h-0 lg:max-h-none lg:flex-1" role="tabpanel">
-            {activeTab === "attention" && (
-              activeAlerts.length ? (
-                <div>
-                  <p className="pb-1 pt-4 text-xs leading-5 text-[#73807d]">{activeAlerts.length} signal{activeAlerts.length === 1 ? "" : "s"} in this window. Start with the most recent change.</p>
-                  {activeAlerts.map((alert) => <div key={`${alert.service}:${alert.metric}`}><AlertBanner alert={alert} compact /></div>)}
-                  <p className="mt-4 text-[10px] leading-4 text-[#98a19d]">Compare each signal with its baseline before making a capacity change.</p>
-                </div>
-              ) : (
-                <div className="py-8">
-                  <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#eaf5ef] text-[#247a5d]">✓</div>
-                  <p className="text-sm font-semibold text-[#27332e]">No urgent spikes found</p>
-                  <p className="mt-2 text-xs leading-5 text-[#78847f]">No service crossed the alert threshold in the selected {periodLabel.toLowerCase()} window.</p>
-                </div>
-              )
-            )}
-
-            {activeTab === "worth" && (
+            {activeTab === "reliability" && (
               <div>
-                <p className="pb-1 pt-4 text-xs leading-5 text-[#73807d]">Useful signals to review before changing the operating plan.</p>
-                {topErrorService && <InsightRow eyebrow="Error volume" title={`${topErrorService.service} contributes the most errors`} detail={`${number.format(topErrorService.errors)} errors in the selected period (${Math.round((topErrorService.errors / Math.max(currentErrors, 1)) * 100)}% of the total).`} tone="amber" />}
-                {topCostService && <InsightRow eyebrow="Spend concentration" title={`${topCostService.service} has the highest spend`} detail={`${currency.format(topCostService.cost)} in the selected period. Compare its traffic and error trend before reducing capacity.`} tone="neutral" />}
-                {newestAlert && <InsightRow eyebrow="Emerging trend" title={`${newestAlert.service} latency is above baseline`} detail={`p95 latency is ${Math.round(newestAlert.percentIncrease)}% above its ${newestAlert.comparisonDate} baseline.`} tone="red" />}
-                {regionSpendComparison.length > 0 && (
-                  <section className="border-b border-[#edf0ee] py-4 last:border-0" aria-label="Regional spend comparison">
-                    <div className="mb-3 flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#d69a36]" />
-                      <span className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#929c98]">Spend by region</span>
-                    </div>
-                    <div className="space-y-3">
-                      {regionSpendComparison.map((item) => (
-                        <div key={item.region}>
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="truncate text-xs font-semibold text-[#35413c]">{item.region}</span>
-                            <span className="shrink-0 text-xs font-semibold text-[#35413c]">{currency.format(item.currentCost)}</span>
-                          </div>
-                          <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-[#89948f]">
-                            <span>{Math.round(item.shareOfCurrentCost * 100)}% of selected spend</span>
-                            {hasPreviousComparison
-                              ? <span className={item.percentChange !== null && item.percentChange > 0 ? "font-semibold text-[#b64d40]" : "font-semibold text-[#247a5d]"}>
-                                  {item.percentChange === null ? (item.currentCost > 0 ? "New spend" : "No prior spend") : `${item.percentChange > 0 ? "+" : ""}${Math.round(item.percentChange)}% vs ${currency.format(item.previousCost)}`}
-                                </span>
-                              : <span>Prior period unavailable</span>}
-                          </div>
-                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#edf1ee]">
-                            <div className="h-full rounded-full bg-[#64a985]" style={{ width: `${Math.max(2, item.shareOfCurrentCost * 100)}%` }} />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-                {!topErrorService && <p className="py-8 text-sm text-[#78847f]">No service signals are available for this range.</p>}
+                <p className="pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#53846d]">Reliability & performance fixes</p>
+                <div className="my-2 rounded-xl border border-[#e6ede8] bg-[#f7faf7] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#60816e]">Recommended next step</p>
+                  <p className="mt-2 text-xs leading-5 text-[#36443d]">{decisionText}</p>
+                </div>
+                {activeAlerts.length ? (
+                  <>
+                    <p className="pb-1 pt-2 text-xs leading-5 text-[#73807d]">{activeAlerts.length} signal{activeAlerts.length === 1 ? "" : "s"} in this window. Start with the newest.</p>
+                    {activeAlerts.map((alert) => <div key={`${alert.service}:${alert.metric}`}><AlertBanner alert={alert} compact /></div>)}
+                  </>
+                ) : <InsightRow eyebrow="Alert status" title="No threshold spikes found" detail={`No service crossed the alert threshold in the selected ${periodLabel.toLowerCase()} window.`} tone="green" />}
+                {topErrorService && <InsightRow eyebrow="Largest error contributor" title={`${topErrorService.service} · ${number.format(topErrorService.errors)} errors`} detail={`${Math.round((topErrorService.errors / Math.max(currentErrors, 1)) * 100)}% of selected-period errors. Review its latency trend and recent changes.`} tone="amber" />}
               </div>
             )}
 
-            {activeTab === "summary" && (
+            {activeTab === "pipeline" && (
               <div>
-                <p className="pb-1 pt-4 text-xs leading-5 text-[#73807d]">A short readout for the selected period.</p>
-                <div className="my-3 rounded-xl border border-[#e6ede8] bg-[#f7faf7] p-4">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-[#60816e]">Suggested next step</p>
-                  <p className="mt-2 text-sm leading-6 text-[#36443d]">{decisionText}</p>
-                </div>
-                {topRegionSpend && <InsightRow
-                  eyebrow="Regional cost leader"
-                  title={`${topRegionSpend.region} · ${currency.format(topRegionSpend.currentCost)}`}
-                  detail={hasPreviousComparison
-                    ? `${Math.round(topRegionSpend.shareOfCurrentCost * 100)}% of selected spend; ${topRegionSpend.percentChange === null ? "new spend" : `${topRegionSpend.percentChange > 0 ? "+" : ""}${Math.round(topRegionSpend.percentChange)}% vs ${currency.format(topRegionSpend.previousCost)} in the prior period`}.`
-                    : `${Math.round(topRegionSpend.shareOfCurrentCost * 100)}% of selected regional spend in this period.`}
-                  tone="amber"
-                />}
-                {hasPreviousComparison ? (
+                <p className="pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#53846d]">Telemetry & FinOps data pipeline hygiene</p>
+                {rawLoading && <p className="py-3 text-xs text-[#73807d]">Checking source rows…</p>}
+                {rawError && <p role="alert" className="my-2 rounded-lg bg-[#fff4f1] p-3 text-xs text-[#80382e]">{rawError}</p>}
+                {qualitySummary && (
                   <>
-                    <InsightRow eyebrow="Errors · this vs previous" title={`${number.format(currentErrors)} vs ${number.format(previousErrors)}`} detail={`${percentChange(currentErrors, previousErrors)} change across equal ${periodLabel.toLowerCase()} periods.`} tone={currentErrors > previousErrors ? "red" : "green"} />
-                    <InsightRow eyebrow="Spend · this vs previous" title={`${currency.format(currentCost)} vs ${currency.format(previousCost)}`} detail={`${percentChange(currentCost, previousCost)} change across equal ${periodLabel.toLowerCase()} periods.`} tone={currentCost > previousCost ? "amber" : "green"} />
+                    <div className="my-3 grid grid-cols-2 gap-2">
+                      <div className="rounded-lg bg-[#f6f8f6] p-3"><p className="text-[10px] text-[#89948f]">Raw → cleaned</p><p className="mt-1 text-sm font-semibold text-[#35413c]">{number.format(qualitySummary.rawRows)} → {number.format(qualitySummary.cleanedRows)}</p></div>
+                      <div className="rounded-lg bg-[#fff7e9] p-3"><p className="text-[10px] text-[#9b6c1b]">Rows removed</p><p className="mt-1 text-sm font-semibold text-[#6d5122]">{number.format(qualitySummary.droppedRows)} · {qualitySummary.duplicateGroups} duplicate keys</p></div>
+                    </div>
+                    <InsightRow eyebrow="Other source anomalies" title={`${qualitySummary.mixedCaseRows} casing · ${qualitySummary.nullP95Rows} null p95 · ${qualitySummary.negativeCostRows} negative cost`} detail="Casing is normalized, null latency becomes 0, and negative cost is clamped to 0." tone="amber" />
+                    {caseCollision && <InsightRow eyebrow="Needs source-owner review" title={`${String(caseCollision.raw.service)} collides on ${String(caseCollision.raw.date)}`} detail="Lowercasing creates a duplicate service/date key. The pipeline keeps the first row and drops the other; confirm the intended service label upstream." tone="red" />}
                   </>
-                ) : (
-                  <InsightRow eyebrow="Comparison" title="More history needed" detail={`The fixture has ${earliestDate}–${latestDate}. Choose 1 or 2 weeks for a complete prior-period comparison.`} />
                 )}
+                <button type="button" onClick={openDataReview} className="mt-3 w-full rounded-xl border border-[#dfe7e2] bg-[#f8faf8] px-3 py-2.5 text-left text-xs font-semibold text-[#35634c] transition hover:bg-[#edf5ef]">Inspect raw rows and cleaned output ↓</button>
+                <p className="mt-2 text-[10px] leading-4 text-[#98a19d]">The raw view is admin-protected and isolated from operational KPIs.</p>
+              </div>
+            )}
+
+            {activeTab === "finops" && (
+              <div>
+                <p className="pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#53846d]">Cost efficiency & capacity scaling</p>
+                {topCostService && <InsightRow eyebrow="Highest period spend" title={`${topCostService.service} · ${currency.format(topCostService.cost)}`} detail={`${number.format(topCostService.requests)} requests in this period. Compare unit cost and reliability before changing capacity.`} tone="amber" />}
+                {topUnitCostService && <InsightRow eyebrow="Highest unit cost" title={`${topUnitCostService.service} · ${currency.format((topUnitCostService.cost / Math.max(topUnitCostService.requests, 1)) * 10_000)} / 10k requests`} detail="A high unit cost is a review signal; check workload mix and service requirements before scaling back." tone="neutral" />}
+                {topRegionSpend && <InsightRow eyebrow="Largest regional share" title={`${topRegionSpend.region} · ${currency.format(topRegionSpend.currentCost)}`} detail={`${Math.round(topRegionSpend.shareOfCurrentCost * 100)}% of selected spend${hasPreviousComparison && topRegionSpend.percentChange !== null ? `, ${topRegionSpend.percentChange > 0 ? "+" : ""}${Math.round(topRegionSpend.percentChange)}% vs prior period` : ""}.`} tone="amber" />}
+                {hasPreviousComparison ? (
+                  <InsightRow eyebrow="Selected period vs previous" title={`${currency.format(currentCost)} vs ${currency.format(previousCost)}`} detail={`${percentChange(currentCost, previousCost)} spend change; error volume ${number.format(currentErrors)} vs ${number.format(previousErrors)} (${percentChange(currentErrors, previousErrors)}).`} tone={currentCost > previousCost ? "amber" : "green"} />
+                ) : <InsightRow eyebrow="Comparison" title="More history needed" detail={`The fixture covers ${earliestDate}–${latestDate}; there is not a complete prior ${periodLabel.toLowerCase()} window.`} />}
+              </div>
+            )}
+
+            {activeTab === "team" && (
+              <div>
+                <p className="pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#53846d]">Organizational & alerting practices</p>
+                <p className="mb-3 text-xs leading-5 text-[#73807d]">The telemetry shows service symptoms, but not team ownership or response quality. Use these signals to drive the operating process:</p>
+                <InsightRow eyebrow="1 · Route" title="Assign each service an owner and escalation path" detail={`${activeAlerts.length} current alert signal${activeAlerts.length === 1 ? "" : "s"}; route search degradation to its on-call owner first when applicable.`} tone="red" />
+                <InsightRow eyebrow="2 · Acknowledge" title="Set severity and response targets" detail="Define which latency/error-rate changes page on-call, which open a ticket, and who acknowledges each alert." tone="amber" />
+                <InsightRow eyebrow="3 · Learn" title="Add deploy and incident annotations" detail="Correlate service changes with the Oct 20–30 search deterioration and record the follow-up owner and outcome." tone="neutral" />
+                <div className="mt-3 rounded-xl border border-[#edf0ee] bg-[#fbfcfb] p-3 text-[10px] leading-4 text-[#7f8b85]">Owner, SLO, deployment, on-call acknowledgement, and incident-resolution fields are not present in this fixture, so this dashboard cannot score team response or error-budget health yet.</div>
               </div>
             )}
           </div>
