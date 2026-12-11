@@ -1,5 +1,5 @@
 {
-  "name": "operations-dashboard",
+  "name": "ops-brief-niteshsp199-stack",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -13,7 +13,7 @@
     "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
-    "next": "15.5.29",
+    "next": "16.5.1",
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "recharts": "2.15.4"

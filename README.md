@@ -45,15 +45,8 @@ The tests cover data cleanup and signed admin-session helpers.
 
 This app uses the Next.js App Router and can deploy to Vercel with the repository root and default Next.js build settings. It is also configured for Cloudflare Workers with the OpenNext adapter (`open-next.config.ts`, `wrangler.jsonc`). The usage fixture is statically bundled into the API worker so the route does not depend on a local filesystem at runtime. Cloudflare currently recommends vinext for new projects; OpenNext remains the documented adapter path for this existing Next.js application.
 
-For Cloudflare, install the configured dependencies with `npm install`. Wrangler needs both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; the account ID is available in the Cloudflare dashboard and is not a secret. Create a token with permission to deploy Workers Scripts (and account settings read access). Enter the token without saving it in the repository:
+For Cloudflare, install the configured dependencies with `npm install` and authenticate with `npx wrangler login`, or use a `CLOUDFLARE_API_TOKEN` with permission to deploy Workers Scripts. The account ID is already configured in `wrangler.jsonc`. Preview with `npm run cf:preview` and deploy with `npm run cf:deploy`. The adapter targets Cloudflare Workers rather than static-only Pages because the dashboard uses authenticated API routes. This deployment uses the account's `workers.dev` subdomain; Cloudflare requires registering one in Workers & Pages before the first deploy.
 
-```bash
-export CLOUDFLARE_ACCOUNT_ID="your-account-id"
-read -rsp "Cloudflare API token: " CLOUDFLARE_API_TOKEN; echo
-export CLOUDFLARE_API_TOKEN
-npm run cf:preview
-npm run cf:deploy
-unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
-```
+Production is deployed at <https://ops-brief-niteshsp199-stack.niteshsp199-ops-brief.workers.dev>.
 
-Before relying on the deployed login, set `DASHBOARD_ADMIN_EMAIL`, `DASHBOARD_ADMIN_PASSWORD`, and `AUTH_SECRET` as Worker variables/secrets in Cloudflare. The deploy script preserves variables already set in the Cloudflare dashboard. The adapter targets Cloudflare Workers rather than static-only Pages because the dashboard uses authenticated API routes.
+The production admin credentials and `AUTH_SECRET` are stored as Worker secrets, not in this repository. The deploy script preserves variables and secrets already set in Cloudflare. The initial admin password is provided to the project owner separately; rotate it with `npx wrangler secret put DASHBOARD_ADMIN_PASSWORD` when needed.

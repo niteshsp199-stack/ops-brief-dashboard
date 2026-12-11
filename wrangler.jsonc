@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "operations-dashboard",
+  "name": "ops-brief-niteshsp199-stack",
   "account_id": "930dd4988126420ee7fc03ca14fd3909",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-11",
