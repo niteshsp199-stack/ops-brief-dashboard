@@ -217,7 +217,7 @@ export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string
 
   return (
     <main className="mx-auto min-h-screen max-w-[1500px] px-5 pb-10 pt-6 sm:px-8 sm:pt-8">
-      <header className="mb-7 flex flex-col justify-between gap-5 xl:flex-row xl:items-end">
+      <header className="sticky top-0 z-40 -mx-5 mb-5 flex flex-col justify-between gap-5 border-b border-[#e5ebe7] bg-[#f7f9f7]/95 px-5 py-3 shadow-[0_4px_12px_rgba(24,46,37,0.035)] backdrop-blur sm:-mx-8 sm:px-8 sm:py-4 xl:flex-row xl:items-end">
         <div>
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#dfeae3] bg-white px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-[#467a63]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#28a475]" /> Operations · Daily brief
@@ -353,7 +353,7 @@ export default function Dashboard({ adminEmail, onLogout }: { adminEmail: string
           <p className="mt-3 px-1 text-[10px] leading-5 text-[#929c98]">Source: local service usage data · Alerts trigger on a greater than 200% change day over day or across a sustained 10-day trend.</p>
         </div>
 
-        <aside className="overflow-hidden rounded-2xl border border-[#e8ece9] bg-white shadow-[0_3px_12px_rgba(24,46,37,0.025)] lg:sticky lg:top-5 lg:flex lg:max-h-[calc(100vh-2.5rem)] lg:flex-col" aria-label="Operations briefing">
+        <aside className="overflow-hidden rounded-2xl border border-[#e8ece9] bg-white shadow-[0_3px_12px_rgba(24,46,37,0.025)] lg:sticky lg:top-[150px] lg:flex lg:max-h-[calc(100vh-10rem)] lg:flex-col" aria-label="Operations briefing">
           <div className="border-b border-[#edf0ee] px-5 pb-4 pt-5">
             <div className="flex items-start justify-between gap-3">
               <div>
